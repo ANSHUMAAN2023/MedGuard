@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: medguard-db
+    environment:
+      POSTGRES_DB: medguard
+      POSTGRES_USER: medguard
+      POSTGRES_PASSWORD: medguard
+    ports:
+      - "5432:5432"
+    volumes:
+      - medguard_postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medguard -d medguard"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: medguard-backend
+    environment:
+      APP_NAME: MedGuard
+      DATABASE_URL: postgresql://medguard:medguard@db:5432/medguard
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app
+
+  frontend:
+    image: node:22-alpine
+    container_name: medguard-frontend
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+    depends_on:
+      - backend
+
+volumes:
+  medguard_postgres_data:
